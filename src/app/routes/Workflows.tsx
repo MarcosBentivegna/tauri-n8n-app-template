@@ -22,6 +22,7 @@ import { MOD_ENTER } from "../lib/platform";
 import { useCopy } from "../lib/useCopy";
 import { useOpenN8n } from "../lib/useOpenN8n";
 import { parseJson, prettyJson } from "../lib/validation";
+import { webhookErrorHint } from "../lib/webhook";
 import { useAppStore } from "../store/appStore";
 import type { WebhookResponse } from "../types";
 
@@ -109,8 +110,9 @@ export default function Workflows() {
   const [preset, setPreset] = useState<PresetId>("echo");
   const [path, setPath] = useState(PRESETS.echo.path);
   const [payloadText, setPayloadText] = useState(() => buildPayload("echo"));
-  const [response, setResponse] = useState<WebhookResponse | null>(null);
+  const [lastRun, setLastRun] = useState<{ response: WebhookResponse; path: string } | null>(null);
   const [running, setRunning] = useState(false);
+  const response = lastRun?.response;
 
   const validation = useMemo(() => parseJson(payloadText), [payloadText]);
   const pathValid = path.trim().length > 0 && !/\s/.test(path.trim());
@@ -121,10 +123,14 @@ export default function Workflows() {
     setPreset(next);
     setPath(PRESETS[next].path);
     setPayloadText(buildPayload(next));
-    setResponse(null);
+    setLastRun(null);
   };
 
   const handleRun = async () => {
+    if (running) {
+      return;
+    }
+
     if (!validation.ok) {
       notify(validation.error, "error");
       return;
@@ -136,11 +142,16 @@ export default function Workflows() {
     }
 
     setRunning(true);
-    const result = await runWebhook(preset, path.trim(), validation.value);
-    if (result) {
-      setResponse(result);
+    setLastRun(null);
+    try {
+      const requestPath = path.trim();
+      const result = await runWebhook(preset, requestPath, validation.value);
+      if (result) {
+        setLastRun({ response: result, path: requestPath });
+      }
+    } finally {
+      setRunning(false);
     }
-    setRunning(false);
   };
 
   return (
@@ -173,6 +184,7 @@ export default function Workflows() {
                 <button
                   key={id}
                   type="button"
+                  disabled={running}
                   onClick={() => selectPreset(id)}
                   className={cn(
                     "rounded-lg px-2.5 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50",
@@ -205,9 +217,9 @@ export default function Workflows() {
               />
             </div>
             <p className="mt-1 text-[10px] text-slate-600">
-              Acepta <code className="font-mono text-slate-500">echo</code> o{" "}
-              <code className="font-mono text-slate-500">webhook/echo</code>. Se usa la URL base
-              configurada.
+              Usá <code className="font-mono text-slate-500">echo</code> para producción o{" "}
+              <code className="font-mono text-slate-500">webhook-test/echo</code> mientras n8n está
+              escuchando una prueba.
             </p>
           </div>
 
@@ -255,9 +267,10 @@ export default function Workflows() {
               </span>
               <button
                 type="button"
+                disabled={running}
                 onClick={() => {
                   setPayloadText(buildPayload(preset));
-                  setResponse(null);
+                  setLastRun(null);
                 }}
                 className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] text-slate-500 transition hover:bg-white/5 hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
               >
@@ -323,11 +336,10 @@ export default function Workflows() {
                 {prettyJson(response.body)}
               </pre>
 
-              {!response.ok ? (
+              {lastRun && !response.ok ? (
                 <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-rose-300/80">
                   <AlertCircle aria-hidden className="mt-0.5 h-3 w-3 shrink-0" />
-                  n8n respondió con un status que no es 2xx. Revisá que el workflow esté activo y
-                  que la ruta coincida.
+                  {webhookErrorHint(response.status, lastRun.path)}
                 </p>
               ) : null}
             </div>
