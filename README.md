@@ -28,7 +28,7 @@
 - **Configuración persistente**: URL, usuario, contraseña y timeout guardados en el directorio de la app. La contraseña nunca vuelve al frontend.
 - **Historial local**: última actividad de webhooks y verificaciones, persistida en `localStorage`.
 - **UI pulida**: tema oscuro, navegación por teclado (`⌘/Ctrl + 1/2/3`), toasts, estados vacíos, skeletons y diseño responsive.
-- **Workflows de ejemplo**: importación automática con `npm run n8n:import`.
+- **Workflows de ejemplo**: importación, publicación y verificación con `npm run n8n:import`.
 - **Calidad**: TypeScript estricto, ESLint 10, Prettier, Vitest y tests de Rust.
 - **CI incluido**: GitHub Actions para frontend, lint, tests y `cargo clippy`.
 
@@ -56,7 +56,7 @@
 
 - **Node.js 22.12+** (hay un `.nvmrc` con la versión recomendada).
 - **Rust estable 1.90+** ([rustup.rs](https://rustup.rs/)).
-- **Docker + Docker Compose** para levantar n8n.
+- **Docker + Docker Compose v2** con soporte para `up --wait`. El importador también usa Bash y curl.
 - **macOS**: Xcode Command Line Tools.
 - **Linux**: dependencias de Tauri (WebKitGTK 4.1, `librsvg`, `patchelf`).
 
@@ -69,34 +69,34 @@ npm ci
 # 2. (Opcional) Copiar los valores por defecto
 cp .env.example .env
 
-# 3. Levantar n8n e importar los workflows de ejemplo
+# 3. Levantar n8n, importar y publicar los workflows de ejemplo
 npm run n8n:import
 
 # 4. Abrir la app de escritorio
 npm run dev:app
 ```
 
-La primera vez que se abre n8n en <http://localhost:5678> te va a pedir crear la cuenta de propietario. Los workflows de ejemplo se importan y activan automáticamente con el script.
+Abrí n8n en <http://localhost:5678> y creá la cuenta de propietario cuando el editor te la pida. Docker Compose usa n8n `3.4.5` y expone el puerto solo en `127.0.0.1`. Si ya tenés un volumen de n8n 2.x, hacé una copia de sus datos antes de levantar la versión nueva. [Cambios de n8n 3.0](https://blog.n8n.io/introducing-n8n-v3/).
 
 > Si preferís arrancar n8n y la app en un solo paso: `npm run dev:full`. Para importar los workflows después, ejecutá `npm run n8n:import`.
 
 ### Scripts disponibles
 
-| Comando              | Qué hace                                                        |
-| -------------------- | --------------------------------------------------------------- |
-| `npm run dev`        | Solo el frontend en el navegador (sin IPC de Tauri).            |
-| `npm run dev:app`    | Abre la app de escritorio con Tauri.                            |
-| `npm run dev:n8n`    | Levanta n8n con Docker Compose.                                 |
-| `npm run dev:full`   | Levanta n8n y después abre la app.                              |
-| `npm run n8n:import` | Levanta n8n, importa y activa los workflows de `n8n/workflows`. |
-| `npm run stop:n8n`   | Detiene el contenedor de n8n.                                   |
-| `npm run build`      | Typecheck + build del frontend.                                 |
-| `npm run build:app`  | Genera el bundle de escritorio (`tauri build`).                 |
-| `npm run check`      | Typecheck, ESLint, Vitest y Prettier.                           |
-| `npm run test`       | Ejecuta los tests del frontend.                                 |
-| `npm run lint`       | ESLint con cero warnings.                                       |
-| `npm run format`     | Formatea todo con Prettier.                                     |
-| `npm run typecheck`  | Verifica TypeScript (app y configs).                            |
+| Comando              | Qué hace                                                  |
+| -------------------- | --------------------------------------------------------- |
+| `npm run dev`        | Solo el frontend en el navegador (sin IPC de Tauri).      |
+| `npm run dev:app`    | Abre la app de escritorio con Tauri.                      |
+| `npm run dev:n8n`    | Levanta n8n con Docker Compose.                           |
+| `npm run dev:full`   | Levanta n8n y después abre la app.                        |
+| `npm run n8n:import` | Importa, publica y comprueba los dos webhooks de ejemplo. |
+| `npm run stop:n8n`   | Detiene el contenedor de n8n.                             |
+| `npm run build`      | Typecheck + build del frontend.                           |
+| `npm run build:app`  | Genera el bundle de escritorio (`tauri build`).           |
+| `npm run check`      | Typecheck, ESLint, Vitest y Prettier.                     |
+| `npm run test`       | Ejecuta los tests del frontend.                           |
+| `npm run lint`       | ESLint con cero warnings.                                 |
+| `npm run format`     | Formatea todo con Prettier.                               |
+| `npm run typecheck`  | Verifica TypeScript (app y configs).                      |
 
 ### Tests de Rust
 
@@ -112,15 +112,15 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 | Echo          | `POST /webhook/echo`          | El mismo JSON recibido.                      |
 | Sync contacts | `POST /webhook/sync-contacts` | `{ ok, counts: { altas, bajas, updates } }`. |
 
-La app envía el payload a `{baseUrl}/webhook/{ruta}`. Podés escribir `echo` o la ruta completa `webhook/echo`; también se acepta `webhook-test/echo` para probar con el webhook en modo escucha de n8n.
+En la app, escribí `echo` o `webhook/echo` para llamar al workflow publicado. Para probar desde el editor, pulsá **Listen for test event** y ejecutá `webhook-test/echo` mientras n8n está escuchando. [Guía de webhooks de n8n](https://then8nblog.com/guides/n8n-webhooks).
 
 ### Importación manual
 
 1. En n8n, abrí **Workflows → Import from File**.
 2. Elegí `n8n/workflows/echo.json` y `n8n/workflows/sync-contacts.json`.
-3. Activá cada workflow con el toggle **Active**.
+3. Publicá cada workflow con **Publish**.
 
-El script `npm run n8n:import` hace exactamente eso por CLI y activa los workflows de ejemplo.
+El script `npm run n8n:import` publica por CLI y comprueba ambos endpoints con solicitudes POST. Si lo volvés a ejecutar, vuelve a importar los dos ejemplos con sus IDs originales. Duplicá un ejemplo en el editor si querés guardar tu propia versión antes de volver a ejecutar el script. [Comandos de la CLI de n8n](https://docs.n8n.io/hosting/cli-commands/).
 
 ## ⚙️ Configuración y seguridad
 
@@ -266,7 +266,7 @@ Revisá el draft en **GitHub → Releases**, verificá los binarios y publicalo.
 ### La app dice “Sin conexión”
 
 ```bash
-curl http://localhost:5678/healthz
+curl -fsS http://localhost:5678/healthz/readiness
 docker compose ps
 docker compose logs -f n8n
 ```
@@ -275,9 +275,14 @@ Verificá que el puerto `5678` esté libre y que la URL de Ajustes sea exactamen
 
 ### El webhook devuelve 404
 
-- El workflow tiene que estar **activo**.
-- La ruta del webhook debe coincidir (`echo`, `sync-contacts`).
-- En modo escucha de n8n usá `webhook-test/...`; en producción usá `webhook/...`.
+- En producción, publicá el workflow y verificá la ruta que muestra **Production URL**.
+- En modo prueba, pulsá **Listen for test event** antes de cada llamada a `webhook-test/...`.
+- Comprobá que el método del nodo Webhook sea `POST`. Para probar el ejemplo fuera de la app, ejecutá este comando.
+
+```bash
+curl -fsS http://localhost:5678/webhook/echo \
+  -H 'Content-Type: application/json' -d '{"message":"hola"}'
+```
 
 ### El puerto 1420 está ocupado
 
